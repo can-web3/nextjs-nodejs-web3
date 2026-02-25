@@ -1,0 +1,100 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ============================================
+// Models
+// ============================================
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  passwordHash  String
+  walletAddress String?        // Optional Ethereum wallet address for on-chain subscription
+  createdAt     DateTime       @default(now())
+  subscriptions Subscription[]
+  payments      Payment[]
+
+  @@index([walletAddress])
+  @@map("users")
+}
+
+model Plan {
+  id            String         @id @default(cuid())
+  name          String
+  priceUsd      Float
+  durationDays  Int
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  subscriptions Subscription[]
+  payments      Payment[]
+
+  @@map("plans")
+}
+
+model Subscription {
+  id        String             @id @default(cuid())
+  userId    String
+  planId    String
+  status    SubscriptionStatus @default(ACTIVE)
+  startedAt DateTime           @default(now())
+  expiresAt DateTime
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([planId])
+  @@index([status])
+  @@map("subscriptions")
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+model Payment {
+  id         String        @id @default(cuid())
+  userId     String
+  planId     String
+  externalId String        @unique // NowPayments payment_id
+  status     PaymentStatus @default(WAITING)
+  amount     Float
+  currency   String        @default("USD")
+  paymentUrl String?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([planId])
+  @@index([externalId])
+  @@index([status])
+  @@map("payments")
+}
+
+enum PaymentStatus {
+  WAITING        // Payment created, waiting for user to pay
+  CONFIRMING     // Payment detected, waiting for confirmations
+  CONFIRMED      // Payment confirmed
+  SENDING        // Sending to merchant
+  PARTIALLY_PAID // Partially paid
+  FINISHED       // Payment completed successfully
+  FAILED         // Payment failed
+  REFUNDED       // Payment refunded
+  EXPIRED        // Payment expired
+}
